@@ -1,56 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>net472</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <AssemblyName>TheLocksmith.Client</AssemblyName>
         <RootNamespace>TheLocksmith.Client</RootNamespace>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
-        <Version>1.0.1</Version>
+        <Version>2.0.0</Version>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
     </PropertyGroup>
 
     <!--
-      Client-side BepInEx/Harmony plugin. Works around a hardcoded EFT client restriction:
-      any trader-sold container that already has items inside it (a CompoundItem where
-      IsEmpty is false) is treated as non-exchangeable, gets no BarterScheme, and renders
-      greyed out with the "The item has been sold" tooltip. This has nothing to do with
-      the server-side assort data (verified correct via SPT.Server code); it's purely a
-      client-side gate. See Patches/ for the three targeted Harmony postfixes and the
-      decompiled evidence behind each one (in code comments).
+      Client-side plugin (SPT 5.0 / EFT 1.3.5 / IL2CPP / BepInEx 6). Works around a hardcoded EFT
+      client restriction: any trader-sold container that already has items inside it (a
+      CompoundItem where IsEmpty is false) is treated as non-exchangeable, gets no BarterScheme,
+      and renders greyed out. Purely a client-side gate; see Patches/ for the three postfixes.
     -->
 
     <ItemGroup>
-        <Reference Include="0Harmony">
-            <HintPath>F:\SPT\BepInEx\core\0Harmony.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="BepInEx">
-            <HintPath>F:\SPT\BepInEx\core\BepInEx.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="spt-reflection">
-            <HintPath>F:\SPT\BepInEx\plugins\spt\spt-reflection.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="Assembly-CSharp">
-            <HintPath>F:\SPT\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="UnityEngine">
-            <HintPath>F:\SPT\EscapeFromTarkov_Data\Managed\UnityEngine.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="UnityEngine.CoreModule">
-            <HintPath>F:\SPT\EscapeFromTarkov_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="UnityEngine.UIModule">
-            <HintPath>F:\SPT\EscapeFromTarkov_Data\Managed\UnityEngine.UIModule.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
+        <PackageReference Include="BepInEx.Unity.IL2CPP" Version="6.0.0-be.*" IncludeAssets="compile" PrivateAssets="all" />
+        <PackageReference Include="EscapeFromTushonka.GameLibs" Version="1.3.5.1-*" PrivateAssets="all" />
+        <PackageReference Include="SPTushonka.Modules" Version="5.0.0-pre.*" IncludeAssets="compile" PrivateAssets="all" />
     </ItemGroup>
 
     <!-- After build: stage release folder and zip it; also push to live SPT install for quick testing. -->
@@ -65,7 +38,6 @@
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(StageDir)" />
         <ZipDirectory SourceDirectory="$(ProjectDir)release" DestinationFile="$(ProjectDir)TheLocksmith.Client-$(Version).zip" Overwrite="true" />
 
-        <!-- Push to live SPT install (skip silently if path missing) -->
         <MakeDir Directories="$(LivePluginDir)" Condition="Exists('F:\SPT\BepInEx\plugins')" />
         <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(LivePluginDir)" Condition="Exists('F:\SPT\BepInEx\plugins')" />
     </Target>

@@ -65,7 +65,10 @@ public class TheLocksmithTrader(
         });
 
         ragfairConfig.Traders[TraderId] = true;
-        insuranceConfig.ReturnChancePercent[TraderId] = 85.0;
+        if (modData.Config.EnableInsurance)
+        {
+            insuranceConfig.ReturnChancePercent[TraderId] = 85.0;
+        }
 
         var dialogue = LoadDialogue();
         var trader = new Trader
@@ -108,6 +111,10 @@ public class TheLocksmithTrader(
         EnsureItemBuyDataShape(node, "items_buy");
         EnsureItemBuyDataShape(node, "transferableItems");
         EnsureItemBuyDataShape(node, "prohibitedTransferableItems");
+        if (!modData.Config.EnableInsurance && node["insurance"] is JsonObject insurance)
+        {
+            insurance["availability"] = false;
+        }
 
         try
         {
@@ -233,25 +240,42 @@ public class TheLocksmithTrader(
         };
         assort.Items.Add(root);
 
-        var cellsH = modData.Config.BoxCellsH;
-        for (int i = 0; i < keyTplIds.Count; i++)
+        // Bug fix (5.0 test, Labyrinth box): items were placed one per cell assuming every
+        // item is 1x1, but the Labyrinth torch is 1x2 and overlapped the next row. Pack the
+        // items into the grid using their real template size instead.
+        var placed = new List<MongoId>();
+        var grid = new bool[modData.Config.BoxCellsH, modData.Config.BoxCellsV];
+        foreach (var keyTpl in keyTplIds)
         {
+            var props = templateTable.Items[keyTpl].Properties;
+            int w = System.Math.Max(1, props?.Width ?? 1);
+            int h = System.Math.Max(1, props?.Height ?? 1);
+            if (!TryPlace(grid, w, h, out int x, out int y, out bool rotated))
+            {
+                logger.Warning($"[TheLocksmith.Trader] box '{boxTpl}': no room left for {keyTpl} ({w}x{h}) -- left out of the box");
+                continue;
+            }
+
             assort.Items.Add(new Item
             {
                 Id = new MongoId(),
-                Template = keyTplIds[i],
+                Template = keyTpl,
                 ParentId = root.Id,
                 SlotId = "main",
-                // NOT SPTarkov's ItemLocation: its R property is [JsonConverter(JsonStringEnumConverter)],
-                // serializing "r" as a string ("Horizontal"). Every real client-side location in the game
-                // (loot generation, equipment presets, profiles) sends "r" as a plain int (0/1) instead —
-                // the EFT client's own LocationInGrid.r is a bare int-backed enum with no string converter.
-                // Build the wire shape by hand so "r" round-trips the way the client actually expects.
-                Location = new { x = i % cellsH, y = i / cellsH, r = 0 },
+                // SPT 5.0: Item.Location is an ItemLocationOrIndex union. ItemLocation.R no longer
+                // carries a JsonStringEnumConverter (4.1 sent "r":"Horizontal", which broke the
+                // client), so the typed model now serializes "r" as the plain int the client expects.
+                Location = new ItemLocationOrIndex(new ItemLocation
+                {
+                    X = x,
+                    Y = y,
+                    R = rotated ? ItemRotation.Vertical : ItemRotation.Horizontal,
+                }),
             });
+            placed.Add(keyTpl);
         }
 
-        var priceRoubles = keyTplIds.Sum(k => handbookHelper.GetTemplatePrice(k)) * modData.Config.BoxPriceMultiplier;
+        var priceRoubles = WholeRoubles(placed.Sum(k => handbookHelper.GetTemplatePrice(k)) * modData.Config.BoxPriceMultiplier);
         assort.BarterScheme[root.Id] = new List<List<BarterScheme>>
         {
             new() { new BarterScheme { Count = priceRoubles, Template = Roubles } },
@@ -259,9 +283,53 @@ public class TheLocksmithTrader(
         assort.LoyalLevelItems[root.Id] = 1;
     }
 
+    /// <summary>
+    /// First-fit placement, row by row (top-left first). Tries the item as-is, then rotated
+    /// (EFT rotation swaps width and height). Marks the cells it takes.
+    /// </summary>
+    private static bool TryPlace(bool[,] grid, int w, int h, out int x, out int y, out bool rotated)
+    {
+        int cols = grid.GetLength(0), rows = grid.GetLength(1);
+        foreach (var rot in new[] { false, true })
+        {
+            int iw = rot ? h : w, ih = rot ? w : h;
+            for (int row = 0; row + ih <= rows; row++)
+            {
+                for (int col = 0; col + iw <= cols; col++)
+                {
+                    if (!IsFree(grid, col, row, iw, ih)) continue;
+                    for (int dx = 0; dx < iw; dx++)
+                        for (int dy = 0; dy < ih; dy++)
+                            grid[col + dx, row + dy] = true;
+                    x = col; y = row; rotated = rot;
+                    return true;
+                }
+            }
+        }
+        x = y = 0; rotated = false;
+        return false;
+    }
+
+    private static bool IsFree(bool[,] grid, int col, int row, int w, int h)
+    {
+        for (int dx = 0; dx < w; dx++)
+            for (int dy = 0; dy < h; dy++)
+                if (grid[col + dx, row + dy]) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Bug fix (user report on 4.1: "the trader doesn't see that I have money"): price x multiplier
+    /// gave fractional rouble counts (e.g. 37 500 x 1.15 = 43 124.99...), which the client
+    /// can never pay exactly. Barter counts are now whole roubles, rounded up, minimum 1.
+    /// </summary>
+    private static double WholeRoubles(double price) =>
+        double.IsFinite(price) && price > 1 ? System.Math.Ceiling(price) : 1;
+
     private void AddItemToAssort(TraderAssort assort, MongoId itemTpl, double priceRoubles, int loyaltyLevel)
     {
         if (!templateTable.Items.ContainsKey(itemTpl)) return;
+        priceRoubles = WholeRoubles(priceRoubles);
 
         var entry = new Item
         {

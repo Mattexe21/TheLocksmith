@@ -2,25 +2,16 @@ using System.Reflection;
 using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace TheLocksmith.Client.Patches;
 
 /// <summary>
 /// Postfixes <see cref="TradingItemView.SetContainerCanvasGroup"/>.
 /// <br/>
-/// Decompiled from the current client build:
-/// <code>
-/// public void SetContainerCanvasGroup(CompoundItem item)
-/// {
-///     if (!item.Grids.SelectMany(g => g.ContainedItems).All(ci => ci.Key == null))
-///         CanvasGroup.SetUnlockStatus(value: false, setRaycast: false);
-/// }
-/// </code>
-/// Any container with at least one non-empty grid cell gets locked/greyed out -- this runs
-/// for every <c>TradingItemView</c>, not just trader-owned ones. We undo it, but only for
-/// items owned by a Trader (<c>_ownerType</c>, private field), so player stash/ground
-/// containers keep their normal "has stuff inside" indication.
+/// Any container with at least one non-empty grid cell gets locked/greyed out -- for every
+/// <c>TradingItemView</c>, not just trader-owned ones. We undo it only for items owned by a
+/// Trader, so player stash/ground containers keep their normal "has stuff inside" look.
 /// </summary>
 internal class ContainerTransparencyPatch : ModulePatch
 {
@@ -30,9 +21,10 @@ internal class ContainerTransparencyPatch : ModulePatch
     }
 
     [PatchPostfix]
-    static void Postfix(TradingItemView __instance, EOwnerType ____ownerType)
+    static void Postfix(TradingItemView __instance)
     {
-        if (____ownerType != EOwnerType.Trader)
+        // IL2CPP: private fields are public properties on the interop type (was ____ownerType).
+        if (__instance._ownerType != EOwnerType.Trader)
         {
             return;
         }

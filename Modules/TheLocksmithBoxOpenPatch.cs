@@ -14,6 +14,7 @@ using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Inventory;
 using SPTarkov.Server.Core.Models.Eft.ItemEvent;
+using SPTarkov.Server.Core.Utils;
 
 namespace TheLocksmith.Modules;
 
@@ -26,11 +27,14 @@ namespace TheLocksmith.Modules;
 [Injectable(InjectionType.Singleton, 400_003)]
 public class TheLocksmithBoxOpenPatch(
     ISptLogger<TheLocksmithBoxOpenPatch> logger,
-    InventoryHelper inventoryHelper) : IOnLoad
+    InventoryHelper inventoryHelper,
+    HttpResponseUtil httpResponseUtil) : IOnLoad
 {
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
         OpenBoxLootPatch.InventoryHelperRef = inventoryHelper;
+        OpenBoxLootPatch.HttpResponseUtilRef = httpResponseUtil;
+        OpenBoxLootPatch.Logger = logger;
 
         // Enabling directly (instead of going through PatchManager.EnablePatches()) because
         // that method swallows patch-application exceptions into a bare Console.WriteLine
@@ -74,6 +78,8 @@ internal class OpenBoxLootPatch : AbstractPatch
     // Static because Harmony patch methods are static and have no DI of their own; wired up
     // once by TheLocksmithBoxOpenPatch.OnLoadAsync before the patch is enabled.
     internal static InventoryHelper? InventoryHelperRef;
+    internal static HttpResponseUtil? HttpResponseUtilRef;
+    internal static ISptLogger<TheLocksmithBoxOpenPatch>? Logger;
 
     protected override MethodBase GetTargetMethod()
     {
@@ -90,27 +96,38 @@ internal class OpenBoxLootPatch : AbstractPatch
             return true; // not one of ours (or not wired up yet) -- let vanilla handle it
         }
 
-        var keys = items.Where(i => i.ParentId == box.Id).ToList();
+        var boxId = box.Id.ToString();
+        var keys = items.Where(i => i.ParentId == boxId).ToList();
+
+        // Bug fix (user reports on 4.1, "box disappeared, no keys in stash"): the old code
+        // removed the box even when it had no children, silently destroying an item the
+        // player paid for. An empty box is now refused and left where it is.
+        if (keys.Count == 0)
+        {
+            Logger?.Warning($"[TheLocksmith.BoxOpenPatch] box {box.Id} ({box.Template}) has no keys inside -- not opening it");
+            HttpResponseUtilRef?.AppendErrorToOutput(output, "This key box is empty.");
+            return false;
+        }
+
         var itemsToAdd = keys
             .Select(k => new System.Collections.Generic.List<Item> { new() { Id = new MongoId(), Template = k.Template } })
             .ToList();
 
-        if (itemsToAdd.Count > 0)
+        InventoryHelperRef.AddItemsToStash(sessionId, new AddItemsDirectRequest
         {
-            InventoryHelperRef.AddItemsToStash(sessionId, new AddItemsDirectRequest
-            {
-                ItemsWithModsToAdd = itemsToAdd,
-                FoundInRaid = box.Upd?.SpawnedInSession,
-                Callback = null,
-                UseSortingTable = true,
-            }, pmcData, output);
+            ItemsWithModsToAdd = itemsToAdd,
+            FoundInRaid = box.Upd?.SpawnedInSession,
+            Callback = null,
+            UseSortingTable = true,
+        }, pmcData, output);
 
-            if (output.Warnings is { Count: > 0 })
-            {
-                return false; // e.g. stash full -- report the error, leave the box intact
-            }
+        if (output.Warnings is { Count: > 0 })
+        {
+            Logger?.Warning($"[TheLocksmith.BoxOpenPatch] could not place {itemsToAdd.Count} keys from box {box.Id}: {string.Join("; ", output.Warnings.Select(w => w.ErrorMessage))} -- box left intact");
+            return false; // e.g. stash full -- report the error, leave the box intact
         }
 
+        Logger?.Info($"[TheLocksmith.BoxOpenPatch] opened box {box.Id}: {itemsToAdd.Count} keys added (stash, or sorting table if the stash was full)");
         InventoryHelperRef.RemoveItem(pmcData, request.Item, sessionId, output);
         return false;
     }

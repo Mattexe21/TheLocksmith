@@ -2,20 +2,17 @@ using System.Reflection;
 using EFT.InventoryLogic;
 using EFT.UI.DragAndDrop;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace TheLocksmith.Client.Patches;
 
 /// <summary>
 /// Postfixes <see cref="TradingItemView.NewTradingItemView"/>.
 /// <br/>
-/// Without this, the key items rendered *inside* a trader-sold box behave like their own
-/// independently purchasable/selectable offers instead of fixed contents of the box. This
-/// flags them as a "mod slot" view (the same display mode used for weapon attachments,
-/// which already has the correct "Trader lock" tooltip wired up -- see
-/// <c>TradingItemView.ShowTooltip</c>) and disables selecting them directly, for any item
-/// that: belongs to a Trader-owned view, sits inside another item (not the top-level
-/// "hideout"/"table" slot), and isn't already being treated as a mod slot.
+/// Without this, the keys rendered *inside* a trader-sold box behave like their own
+/// purchasable offers instead of fixed contents of the box. This flags them as a "mod slot"
+/// view (the mode used for weapon attachments, with the "Trader lock" tooltip) and disables
+/// selecting them, for items in a Trader-owned view that sit inside another item.
 /// </summary>
 internal class InteriorItemLockPatch : ModulePatch
 {
@@ -25,23 +22,30 @@ internal class InteriorItemLockPatch : ModulePatch
     }
 
     [PatchPostfix]
-    static void Postfix(Item item, IItemOwner itemOwner, ref bool ___ModSlotView, ref bool ____canSelect)
+    static void Postfix(TradingItemView __result, Item item, IItemOwner itemOwner)
     {
-        // Items being dragged from the stash into the sell area have no CurrentAddress yet;
-        // Item.Parent throws in that case, so bail out before touching it.
-        if (item.CurrentAddress == null || ___ModSlotView)
+        // IL2CPP: ModSlotView/_canSelect are interop properties now, set them on the view
+        // the method returns (was ref ___ModSlotView / ref ____canSelect field injection).
+        if (__result == null || item == null || itemOwner == null)
         {
             return;
         }
 
-        var containerName = item.Parent.ContainerName;
+        // Items dragged from the stash into the sell area have no CurrentAddress yet;
+        // Item.Parent throws in that case, so bail out before touching it.
+        if (item.CurrentAddress == null || __result.ModSlotView)
+        {
+            return;
+        }
+
+        var containerName = item.Parent?.ContainerName;
         bool isInsideSomething = containerName != null && containerName != "hideout" && containerName != "table";
         if (itemOwner.OwnerType != EOwnerType.Trader || !isInsideSomething)
         {
             return;
         }
 
-        ___ModSlotView = true;
-        ____canSelect = false;
+        __result.ModSlotView = true;
+        __result._canSelect = false;
     }
 }

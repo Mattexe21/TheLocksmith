@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
@@ -6,7 +6,7 @@
         <RootNamespace>TheLocksmith</RootNamespace>
         <LangVersion>latest</LangVersion>
         <Nullable>enable</Nullable>
-        <Version>1.0.1</Version>
+        <Version>2.0.0</Version>
         <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
@@ -31,31 +31,13 @@
         <EmbeddedResource Remove="TheLocksmith.Client\**\*.*" />
     </ItemGroup>
 
+    <!-- SPT 5.0: build against the official nuget.org packages (no local install needed).
+         ExcludeAssets="runtime" keeps the server's own DLLs out of the mod folder. -->
     <ItemGroup>
-        <Reference Include="SPTarkov.Server.Core">
-            <HintPath>F:\SPT\SPT_Runtime\SPTarkov.Server.Core.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="SPTarkov.DI">
-            <HintPath>F:\SPT\SPT_Runtime\SPTarkov.DI.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="SPTarkov.Common">
-            <HintPath>F:\SPT\SPT_Runtime\SPTarkov.Common.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="SPTarkov.Reflection">
-            <HintPath>F:\SPT\SPT_Runtime\SPTarkov.Reflection.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="SemanticVersioning">
-            <HintPath>F:\SPT\SPT_Runtime\SemanticVersioning.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
-        <Reference Include="0Harmony">
-            <HintPath>F:\SPT\SPT_Runtime\0Harmony.dll</HintPath>
-            <Private>false</Private>
-        </Reference>
+        <PackageReference Include="SPTushonka.Server.Core" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
+        <PackageReference Include="SPTushonka.DI" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
+        <PackageReference Include="SPTushonka.Common" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
+        <PackageReference Include="SPTushonka.Reflection" Version="5.0.0-pre.*" ExcludeAssets="runtime" />
     </ItemGroup>
 
     <!-- After build: stage release folder and zip it; also push to live SPT install for quick testing. -->

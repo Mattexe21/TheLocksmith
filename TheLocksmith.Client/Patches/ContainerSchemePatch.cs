@@ -3,23 +3,18 @@ using EFT;
 using EFT.InventoryLogic;
 using EFT.Trading;
 using HarmonyLib;
-using SPT.Reflection.Patching;
+using SPTushonka.Reflection.Patching;
 
 namespace TheLocksmith.Client.Patches;
 
 /// <summary>
 /// Postfixes <see cref="Assortment.GetSchemeForItem"/>.
 /// <br/>
-/// The game's own <c>Item.IsExchangeable</c> extension method returns <c>false</c> for any
-/// <c>CompoundItem</c> that is not empty (decompiled from the current client build):
-/// <code>
-/// if (item is CompoundItem compoundItem &amp;&amp; !compoundItem.IsEmpty) return false;
-/// </code>
-/// <c>GetSchemeForItem</c> checks that first and bails out to <c>null</c> before ever
-/// touching its own <c>_schemes</c> dictionary -- so a trader-sold container that already
-/// has items inside it never gets a price/barter scheme, no matter what the server sent.
-/// This postfix falls back to the same dictionary lookup <c>GetSchemeForItem</c> would have
-/// done itself, for the case where the default check rejected the item for having contents.
+/// The game's own <c>Item.IsExchangeable</c> check returns <c>false</c> for any
+/// <c>CompoundItem</c> that is not empty, and <c>GetSchemeForItem</c> bails out to <c>null</c>
+/// before touching its <c>_schemes</c> dictionary -- so a trader-sold container with items
+/// inside never gets a price. This postfix falls back to that same dictionary lookup.
+/// (Still the case on EFT 1.3.5: method and <c>_schemes</c> verified in the 1.3.5 interop.)
 /// </summary>
 internal class ContainerSchemePatch : ModulePatch
 {
@@ -36,6 +31,10 @@ internal class ContainerSchemePatch : ModulePatch
             return;
         }
 
-        __instance._schemes.TryGetValue(item.Id, out __result);
+        // IL2CPP: _schemes is a game Dictionary<string, BarterScheme>, readable directly.
+        if (__instance._schemes != null && __instance._schemes.TryGetValue(item.Id, out var scheme))
+        {
+            __result = scheme;
+        }
     }
 }

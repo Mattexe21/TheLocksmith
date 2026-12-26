@@ -1,17 +1,19 @@
 using BepInEx;
 using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 using TheLocksmith.Client.Patches;
 
 namespace TheLocksmith.Client;
 
-[BepInPlugin("Mattexe.TheLocksmith.Client", "TheLocksmith.Client", "1.0.1")]
-public class Plugin : BaseUnityPlugin
+[BepInPlugin("Mattexe.TheLocksmith.Client", "TheLocksmith.Client", "2.0.0")]
+[BepInDependency("com.sptushonka.core")]
+public class Plugin : BasePlugin
 {
     public static ManualLogSource? LogSource;
 
-    private void Awake()
+    public override void Load()
     {
-        LogSource = Logger;
+        LogSource = Log;
         try
         {
             new ContainerSchemePatch().Enable();
